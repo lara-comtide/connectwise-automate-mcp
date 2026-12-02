@@ -42,3 +42,20 @@ export function verifyS2sHeader(
   const provided = Buffer.from(match[2], "hex");
   return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
+
+
+/**
+ * Optional static bearer token (MCP_BEARER_TOKEN) for clients that can only
+ * send a fixed header, e.g. claude.ai custom connectors.
+ */
+export function verifyBearerHeader(
+  headerValue: string | undefined,
+  token: string | undefined
+): boolean {
+  if (!token || !headerValue) return false;
+  const m = /^Bearer\s+(.+)$/i.exec(headerValue.trim());
+  if (!m) return false;
+  const a = createHmac("sha256", "bearer").update(m[1]).digest();
+  const b = createHmac("sha256", "bearer").update(token).digest();
+  return timingSafeEqual(a, b);
+}
