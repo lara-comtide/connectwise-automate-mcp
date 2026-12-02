@@ -40,7 +40,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { type CWAutomateCredentials } from "./utils/client.js";
 import { createMcpServer, resolveGatewayCredentials } from "./mcp-server.js";
 import { bindServerRef, runWithServerRef } from "./utils/server-ref.js";
-import { verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
+import { verifyS2sHeader, verifyBearerHeader, S2S_HEADER } from "./s2s-verify.js";
 
 /**
  * Public example values. A copied placeholder must not verify as a real
@@ -173,6 +173,12 @@ async function startStdioTransport(): Promise<void> {
 export async function startHttpTransport(): Promise<HttpServer> {
   const port = parseInt(process.env.MCP_HTTP_PORT || "8080", 10);
   const { secret: s2sSecret, insecureDev } = resolveS2sSecret();
+  const rawBearer = (process.env.MCP_BEARER_TOKEN || "").trim();
+  if (rawBearer && rawBearer.length < 32) {
+    console.error("[MCP] MCP_BEARER_TOKEN must be at least 32 characters; refusing to start.");
+    process.exit(1);
+  }
+  const bearerToken = rawBearer || undefined;
   const host = resolveListenHost(insecureDev);
   const isGatewayMode = process.env.AUTH_MODE === "gateway";
 
@@ -213,7 +219,8 @@ export async function startHttpTransport(): Promise<HttpServer> {
         // before any credential extraction.
         if (
           s2sSecret &&
-          !verifyS2sHeader(singleHeader(req.headers[S2S_HEADER]), s2sSecret)
+          !verifyS2sHeader(singleHeader(req.headers[S2S_HEADER]), s2sSecret) &&
+          !verifyBearerHeader(singleHeader(req.headers["authorization"]), bearerToken)
         ) {
           res.writeHead(401, { "Content-Type": "application/json" });
           res.end(JSON.stringify(S2S_UNAUTHORIZED));
